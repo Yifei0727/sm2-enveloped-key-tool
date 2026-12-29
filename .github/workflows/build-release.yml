@@ -2,8 +2,6 @@ name: Build and Release
 
 on:
   push:
-    branches:
-      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -76,18 +74,18 @@ jobs:
           codesign --force --deep --sign - "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           file "$APP_PATH/Contents/MacOS/sm2-enveloped-key-tool"
-          mkdir -p dist dmg_stage
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/SM2EnvelopedKeyTool-macos-universal.app.zip"
+          mkdir -p release-out dmg_stage
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "release-out/SM2EnvelopedKeyTool-macos-universal.app.zip"
           cp -R "$APP_PATH" dmg_stage/
           ln -s /Applications dmg_stage/Applications
-          hdiutil create -volname "SM2EnvelopedKeyTool" -srcfolder dmg_stage -ov -format UDZO "dist/SM2EnvelopedKeyTool-macos-universal.dmg"
-          ls -lh dist/
+          hdiutil create -volname "SM2EnvelopedKeyTool" -srcfolder dmg_stage -ov -format UDZO "release-out/SM2EnvelopedKeyTool-macos-universal.dmg"
+          ls -lh release-out/
 
       - name: Upload macOS Universal artifact
         uses: actions/upload-artifact@v4
         with:
           name: macos-universal
-          path: dist/*
+          path: release-out/*
           if-no-files-found: error
 
   build-windows:
@@ -122,19 +120,19 @@ jobs:
       - name: Collect Windows deliverables
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/sm2-enveloped-key-tool.exe" "dist/SM2EnvelopedKeyTool-windows-x64-portable.exe"
+          New-Item -ItemType Directory -Force -Path release-out | Out-Null
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/sm2-enveloped-key-tool.exe" "release-out/SM2EnvelopedKeyTool-windows-x64-portable.exe"
           $nsis = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if ($nsis) {
-            Copy-Item $nsis.FullName "dist/SM2EnvelopedKeyTool-windows-x64-setup.exe"
+            Copy-Item $nsis.FullName "release-out/SM2EnvelopedKeyTool-windows-x64-setup.exe"
           }
-          Get-ChildItem dist/
+          Get-ChildItem release-out/
 
       - name: Upload Windows x64 artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: dist/*
+          path: release-out/*
           if-no-files-found: error
 
   release:
