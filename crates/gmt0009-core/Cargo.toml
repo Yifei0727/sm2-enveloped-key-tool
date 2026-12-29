@@ -1,0 +1,13 @@
+[package]
+name = "gmt0009-core"
+version = "0.1.0"
+edition = "2021"
+description = "GM/T 0009-2012 SM2EnvelopedKey generation, DER encoding, inspection, and decryption verification"
+
+[dependencies]
+gmcrypto-core = "1.21"
+getrandom = { version = "0.4", features = ["sys_rng"] }
+hex = "0.4"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"

@@ -1,0 +1,180 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust core crate
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './crates/gmt0009-core -> target'
+
+      - name: Run gmt0009-core tests (including OpenSSL DER check)
+        run: cargo test --manifest-path crates/gmt0009-core/Cargo.toml
+
+      - name: Install frontend dependencies and typecheck/build
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+
+  build-macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable (arm64 + x86_64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build macOS Universal .app
+        run: npx tauri build --target universal-apple-darwin --bundles app
+
+      - name: Ad-hoc sign and package .app.zip and .dmg
+        run: |
+          APP_PATH="src-tauri/target/universal-apple-darwin/release/bundle/macos/SM2EnvelopedKeyTool.app"
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          file "$APP_PATH/Contents/MacOS/sm2-enveloped-key-tool"
+          mkdir -p dist dmg_stage
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/SM2EnvelopedKeyTool-macos-universal.app.zip"
+          cp -R "$APP_PATH" dmg_stage/
+          ln -s /Applications dmg_stage/Applications
+          hdiutil create -volname "SM2EnvelopedKeyTool" -srcfolder dmg_stage -ov -format UDZO "dist/SM2EnvelopedKeyTool-macos-universal.dmg"
+          ls -lh dist/
+
+      - name: Upload macOS Universal artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: dist/*
+          if-no-files-found: error
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Windows x64 executable and NSIS installer
+        run: npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Collect Windows deliverables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/sm2-enveloped-key-tool.exe" "dist/SM2EnvelopedKeyTool-windows-x64-portable.exe"
+          $nsis = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if ($nsis) {
+            Copy-Item $nsis.FullName "dist/SM2EnvelopedKeyTool-windows-x64-setup.exe"
+          }
+          Get-ChildItem dist/
+
+      - name: Upload Windows x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Compute SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v$(node -p "require('./package.json').version")"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "SM2EnvelopedKeyTool ${TAG}" \
+              --notes "GM/T 0009-2012 SM2EnvelopedKey 模拟生成与校验工具 ${TAG} 构建产物：
+
+- macOS Universal (\`arm64\` + \`x86_64\`): \`SM2EnvelopedKeyTool-macos-universal.app.zip\` 与 \`.dmg\`（未公证，如 Gatekeeper 提示请执行 \`xattr -cr SM2EnvelopedKeyTool.app\`）
+- Windows x64 单体绿色版: \`SM2EnvelopedKeyTool-windows-x64-portable.exe\`（免安装，依赖系统自带 WebView2 Runtime）
+- Windows x64 安装版: \`SM2EnvelopedKeyTool-windows-x64-setup.exe\`（NSIS，支持自动检测/引导 WebView2）
+- 校验文件: \`SHA256SUMS.txt\`"
+          fi

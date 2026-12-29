@@ -1,0 +1,17 @@
+# Dependencies & frontend build
+node_modules/
+dist/
+
+# Rust build artifacts
+crates/*/target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Downloaded release artifacts
+releases/
+
+# Temp & OS files
+.DS_Store
+Thumbs.db
+*.der
+*.log

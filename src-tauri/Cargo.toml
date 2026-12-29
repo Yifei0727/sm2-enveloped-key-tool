@@ -1,0 +1,30 @@
+[package]
+name = "sm2-enveloped-key-tool"
+version = "0.1.0"
+description = "GM/T 0009-2012 SM2EnvelopedKey 模拟生成与校验工具"
+authors = ["Yifei0727"]
+edition = "2021"
+
+[lib]
+name = "sm2_enveloped_key_tool_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+gmt0009-core = { path = "../crates/gmt0009-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+hex = "0.4"
+base64 = "0.22"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

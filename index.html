@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SM2 密钥对保护模拟工具 (GM/T 0009-2012)</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+              <path
+                d="M18 3L6 8v9.5c0 7.7 5.1 13.9 12 15.5 6.9-1.6 12-7.8 12-15.5V8L18 3Z"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linejoin="round"
+              />
+              <circle cx="18" cy="14" r="3.4" stroke="currentColor" stroke-width="2.1" />
+              <path
+                d="M18 17.4V25M18 21.2h3M18 24h2.2"
+                stroke="currentColor"
+                stroke-width="2.1"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>SM2 密钥对保护模拟工具</h1>
+            <p class="brand-sub">GM/T 0009-2012 §7.4 · <code>SM2EnvelopedKey</code> DER 编码与校验</p>
+          </div>
+        </div>
+        <span class="std-badge">sm2p256v1 · SM4-ECB · SM3</span>
+      </header>
+
+      <nav class="tab-bar" role="tablist" aria-label="主要功能">
+        <button
+          id="tab-generate"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-generate"
+          class="tab-btn active"
+        >
+          生成保护密钥
+        </button>
+        <button
+          id="tab-verify"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-verify"
+          class="tab-btn"
+          tabindex="-1"
+        >
+          解析与解密校验
+        </button>
+      </nav>
+
+      <main class="app-main">
+        <div id="runtime-warning" class="banner banner-warn" role="alert" hidden>
+          当前未运行在 Tauri 桌面环境中，加密与文件读写命令需要通过桌面应用执行。
+        </div>
+
+        <!-- TAB 1: GENERATE -->
+        <section id="panel-generate" role="tabpanel" aria-labelledby="tab-generate" class="tab-panel">
+          <form id="generate-form" class="card" novalidate>
+            <div class="card-header">
+              <div>
+                <h2>外部接收方 SM2 公钥</h2>
+                <p class="card-desc">用于加密临时生成的 SM4 对称密钥（SM2Cipher C1 / C3 / C2）。</p>
+              </div>
+              <button id="btn-gen-test-key" type="button" class="btn btn-secondary">
+                生成测试密钥对
+              </button>
+            </div>
+
+            <div id="test-key-callout" class="callout" hidden>
+              <div class="callout-header">
+                <span class="callout-title">已生成测试接收方 SM2 密钥对（仅用于模拟测试）</span>
+                <button id="btn-use-test-priv" type="button" class="btn btn-ghost btn-sm">
+                  将私钥填入校验页
+                </button>
+              </div>
+              <div class="kv-row">
+                <span class="kv-label">测试私钥 d</span>
+                <code id="test-priv-display" class="mono-value"></code>
+                <button type="button" class="btn-icon copy-btn" data-copy-target="test-priv-display" aria-label="复制测试私钥">
+                  复制
+                </button>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <div class="field-label-row">
+                  <label for="ext-pub-x">外部公钥 X 分量</label>
+                  <span id="ext-pub-x-count" class="char-counter">0 / 64 hex</span>
+                </div>
+                <span id="ext-pub-x-hint" class="hint">
+                  输入 64 位十六进制（256 位）；粘贴 128 位 (X‖Y) 或 130 位 (04‖X‖Y) 可自动拆分
+                </span>
+                <input
+                  id="ext-pub-x"
+                  name="ext_pub_x"
+                  type="text"
+                  class="mono-input"
+                  required
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="例如：19795C0282F6C070A6F56B14..."
+                  pattern="^\s*(?:0[xX])?\s*(?:[0-9a-fA-F][\s:\-]*){64}$"
+                  aria-describedby="ext-pub-x-hint"
+                  aria-invalid="false"
+                  data-error="ext-pub-x-error"
+                />
+                <div id="ext-pub-x-error" class="error-msg">
+                  <span role="img" aria-label="错误">✕</span> 请输入合法的 64 位十六进制 X 分量（允许空格、冒号、连字符或 0x 前缀）。
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-label-row">
+                  <label for="ext-pub-y">外部公钥 Y 分量</label>
+                  <span id="ext-pub-y-count" class="char-counter">0 / 64 hex</span>
+                </div>
+                <span id="ext-pub-y-hint" class="hint">
+                  输入 64 位十六进制（256 位），须与 X 共同构成 sm2p256v1 曲线上有效点
+                </span>
+                <input
+                  id="ext-pub-y"
+                  name="ext_pub_y"
+                  type="text"
+                  class="mono-input"
+                  required
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="例如：0F93E7A1403C54D872E5B01A..."
+                  pattern="^\s*(?:0[xX])?\s*(?:[0-9a-fA-F][\s:\-]*){64}$"
+                  aria-describedby="ext-pub-y-hint"
+                  aria-invalid="false"
+                  data-error="ext-pub-y-error"
+                />
+                <div id="ext-pub-y-error" class="error-msg">
+                  <span role="img" aria-label="错误">✕</span> 请输入合法的 64 位十六进制 Y 分量（允许空格、冒号、连字符或 0x 前缀）。
+                </div>
+              </div>
+            </div>
+
+            <details class="advanced-details">
+              <summary>高级选项：GM/T 0009-2012 算法标识与填充模式</summary>
+              <div class="advanced-body">
+                <div class="option-grid">
+                  <div class="field">
+                    <label for="opt-oid">symAlgID 对象标识符 (OID)</label>
+                    <span id="opt-oid-hint" class="hint">默认遵循 SM4-ECB 细分标识</span>
+                    <select id="opt-oid" name="sym_alg_oid" aria-describedby="opt-oid-hint">
+                      <option value="sm4_ecb" selected>1.2.156.10197.1.104.1 (SM4-ECB，推荐默认)</option>
+                      <option value="sm4">1.2.156.10197.1.104 (SM4 通用标识)</option>
+                    </select>
+                  </div>
+
+                  <div class="field">
+                    <label for="opt-padding">Sm2EncryptedPrivateKey 填充模式</label>
+                    <span id="opt-padding-hint" class="hint">SM2 私钥固定 32 字节（恰好 2 个 SM4 分组）</span>
+                    <select id="opt-padding" name="padding" aria-describedby="opt-padding-hint">
+                      <option value="no_padding" selected>NoPadding（32 字节密文，默认）</option>
+                      <option value="pkcs7">PKCS#7（追加 16 个 0x10，48 字节密文）</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label class="checkbox-row">
+                  <input id="opt-null-param" type="checkbox" checked />
+                  <span>在 AlgorithmIdentifier 中包含 <code>parameters: NULL (05 00)</code></span>
+                </label>
+              </div>
+            </details>
+
+            <div class="form-actions">
+              <button id="btn-generate" type="submit" class="btn btn-primary">
+                生成新 SM2 密钥对并导出 DER
+              </button>
+              <button id="btn-clear-gen" type="reset" class="btn btn-ghost">
+                清空输入
+              </button>
+            </div>
+
+            <div id="gen-error-banner" class="banner banner-error" role="alert" hidden></div>
+          </form>
+
+          <!-- GENERATION RESULT -->
+          <div id="gen-result" class="result-stack" hidden>
+            <div class="card">
+              <div class="result-meta-row">
+                <div class="status-pill status-ok">
+                  <span role="img" aria-label="成功">✓</span> 已生成 SM2EnvelopedKey
+                </div>
+                <div class="meta-chips">
+                  <span class="chip">DER 长度：<strong id="res-der-size">0</strong> 字节</span>
+                  <span class="chip">算法：<strong id="res-alg-name">SM4-ECB</strong></span>
+                  <span class="chip">填充：<strong id="res-padding-mode">NoPadding</strong></span>
+                </div>
+              </div>
+
+              <div class="export-bar">
+                <button id="btn-save-der" type="button" class="btn btn-primary">
+                  保存 DER 文件 (.der)
+                </button>
+                <button type="button" class="btn btn-secondary copy-btn" data-copy-state="derHex">
+                  复制 Hex
+                </button>
+                <button type="button" class="btn btn-secondary copy-btn" data-copy-state="derBase64">
+                  复制 Base64
+                </button>
+                <button type="button" class="btn btn-secondary copy-btn" data-copy-state="derPem">
+                  复制 PEM
+                </button>
+                <button id="btn-send-to-verify" type="button" class="btn btn-ghost">
+                  发送到解析校验页 →
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>新生成的 SM2 密钥对与临时 SM4 密钥</h2>
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-label">新私钥 d (32B)</span>
+                  <code id="res-new-d" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="res-new-d" aria-label="复制新私钥 d">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">新公钥 X (32B)</span>
+                  <code id="res-new-x" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="res-new-x" aria-label="复制新公钥 X">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">新公钥 Y (32B)</span>
+                  <code id="res-new-y" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="res-new-y" aria-label="复制新公钥 Y">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">Sm2PublicKey (04‖X‖Y)</span>
+                  <code id="res-new-pub-uncompressed" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="res-new-pub-uncompressed" aria-label="复制未压缩公钥">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">临时 SM4 密钥 (16B)</span>
+                  <code id="res-sym-key" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="res-sym-key" aria-label="复制 SM4 对称密钥">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">私钥密文 (ECB)</span>
+                  <code id="res-enc-priv" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="res-enc-priv" aria-label="复制私钥密文">复制</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="subtab-bar" role="tablist" aria-label="输出格式查看">
+                <button type="button" class="subtab-btn active" role="tab" aria-selected="true" data-subtab="tree">
+                  ASN.1 DER 结构树
+                </button>
+                <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-subtab="hex">
+                  DER Hex
+                </button>
+                <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-subtab="base64">
+                  Base64
+                </button>
+                <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-subtab="pem">
+                  PEM
+                </button>
+              </div>
+
+              <div id="gen-subtab-tree" class="subtab-panel"></div>
+              <div id="gen-subtab-hex" class="subtab-panel" hidden>
+                <pre id="res-der-hex" class="code-box"></pre>
+              </div>
+              <div id="gen-subtab-base64" class="subtab-panel" hidden>
+                <pre id="res-der-base64" class="code-box"></pre>
+              </div>
+              <div id="gen-subtab-pem" class="subtab-panel" hidden>
+                <pre id="res-der-pem" class="code-box"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: PARSE & VERIFY -->
+        <section id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" class="tab-panel" hidden>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>SM2EnvelopedKey 输入</h2>
+                <p class="card-desc">打开二进制 <code>.der</code> 文件，或直接粘贴 Hex / Base64 / PEM 编码内容。</p>
+              </div>
+              <button id="btn-open-der" type="button" class="btn btn-secondary">
+                打开 DER 文件…
+              </button>
+            </div>
+
+            <div class="field">
+              <div class="field-label-row">
+                <label for="verify-der-input">DER 数据（Hex / Base64 / PEM）</label>
+                <span id="verify-file-badge" class="char-counter"></span>
+              </div>
+              <span id="verify-der-hint" class="hint">
+                支持带空白符的十六进制字符串、Base64 字符串或 PEM 块
+              </span>
+              <textarea
+                id="verify-der-input"
+                class="mono-textarea"
+                rows="5"
+                spellcheck="false"
+                placeholder="30 81 F0 30 0C 06 08 2A 81 1C CF 55 01 68 01 05 00 ..."
+                aria-describedby="verify-der-hint"
+                aria-invalid="false"
+                data-error="verify-der-error"
+                required
+              ></textarea>
+              <div id="verify-der-error" class="error-msg">
+                <span role="img" aria-label="错误">✕</span> 请输入或打开 SM2EnvelopedKey 数据。
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label-row">
+                <label for="verify-ext-priv">外部接收方 SM2 私钥 d（解密校验用）</label>
+                <span id="verify-priv-count" class="char-counter">0 / 64 hex</span>
+              </div>
+              <span id="verify-priv-hint" class="hint">
+                仅解析 ASN.1 结构时可留空；输入 64 位十六进制私钥可执行完整解密与公私钥一致性校验
+              </span>
+              <input
+                id="verify-ext-priv"
+                type="text"
+                class="mono-input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="64 位十六进制 SM2 私钥标量 d"
+                pattern="^\s*(?:0[xX])?\s*(?:[0-9a-fA-F][\s:\-]*){64}$"
+                aria-describedby="verify-priv-hint"
+                aria-invalid="false"
+                data-error="verify-priv-error"
+              />
+              <div id="verify-priv-error" class="error-msg">
+                <span role="img" aria-label="错误">✕</span> 若填写外部私钥，须为合法的 64 位十六进制字符串。
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button id="btn-parse-only" type="button" class="btn btn-secondary">
+                解析 ASN.1 结构
+              </button>
+              <button id="btn-verify-decrypt" type="button" class="btn btn-primary">
+                解密并校验密钥对
+              </button>
+              <button id="btn-clear-verify" type="button" class="btn btn-ghost">
+                清空
+              </button>
+            </div>
+
+            <div id="verify-error-banner" class="banner banner-error" role="alert" hidden></div>
+          </div>
+
+          <div id="verify-result" class="result-stack" hidden>
+            <div id="verify-status-banner" class="banner" role="status"></div>
+
+            <div id="verify-decrypted-card" class="card" hidden>
+              <h2>解密恢复结果</h2>
+              <div class="kv-list">
+                <div class="kv-row">
+                  <span class="kv-label">对称算法 / 填充</span>
+                  <code id="ver-alg-info" class="mono-value"></code>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">恢复的 SM4 密钥 (16B)</span>
+                  <code id="ver-sym-key" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="ver-sym-key" aria-label="复制恢复的 SM4 密钥">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">恢复的 SM2 私钥 d</span>
+                  <code id="ver-priv-d" class="mono-value"></code>
+                  <button type="button" class="btn-icon copy-btn" data-copy-target="ver-priv-d" aria-label="复制恢复的 SM2 私钥">复制</button>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">推导公钥 X</span>
+                  <code id="ver-pub-x" class="mono-value"></code>
+                </div>
+                <div class="kv-row">
+                  <span class="kv-label">推导公钥 Y</span>
+                  <code id="ver-pub-y" class="mono-value"></code>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>解析摘要与 ASN.1 DER 结构树</h2>
+                <div class="meta-chips">
+                  <span class="chip">DER 大小：<strong id="ver-der-size">0</strong> B</span>
+                  <span id="ver-curve-chip" class="chip"></span>
+                </div>
+              </div>
+              <div id="verify-tree-container"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="aria-announcer" class="visually-hidden" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
