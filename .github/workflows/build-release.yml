@@ -166,15 +166,17 @@ jobs:
           else
             TAG="v$(node -p "require('./package.json').version")"
           fi
+          printf '%s\n' \
+            "GM/T 0009-2012 SM2EnvelopedKey 模拟生成与校验工具 ${TAG} 构建产物：" \
+            "" \
+            '- macOS Universal (`arm64` + `x86_64`): `SM2EnvelopedKeyTool-macos-universal.app.zip` 与 `.dmg`（未公证，如 Gatekeeper 提示请执行 `xattr -cr SM2EnvelopedKeyTool.app`）' \
+            '- Windows x64 单体绿色版: `SM2EnvelopedKeyTool-windows-x64-portable.exe`（免安装，依赖系统自带 WebView2 Runtime）' \
+            '- Windows x64 安装版: `SM2EnvelopedKeyTool-windows-x64-setup.exe`（NSIS，支持自动检测/引导 WebView2）' \
+            '- 校验文件: `SHA256SUMS.txt`' > release_notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
               --title "SM2EnvelopedKeyTool ${TAG}" \
-              --notes "GM/T 0009-2012 SM2EnvelopedKey 模拟生成与校验工具 ${TAG} 构建产物：
-
-- macOS Universal (\`arm64\` + \`x86_64\`): \`SM2EnvelopedKeyTool-macos-universal.app.zip\` 与 \`.dmg\`（未公证，如 Gatekeeper 提示请执行 \`xattr -cr SM2EnvelopedKeyTool.app\`）
-- Windows x64 单体绿色版: \`SM2EnvelopedKeyTool-windows-x64-portable.exe\`（免安装，依赖系统自带 WebView2 Runtime）
-- Windows x64 安装版: \`SM2EnvelopedKeyTool-windows-x64-setup.exe\`（NSIS，支持自动检测/引导 WebView2）
-- 校验文件: \`SHA256SUMS.txt\`"
+              --notes-file release_notes.md
           fi
