@@ -41,7 +41,7 @@ jobs:
 
   build-macos:
     needs: test
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -73,7 +73,7 @@ jobs:
           APP_PATH="src-tauri/target/universal-apple-darwin/release/bundle/macos/SM2EnvelopedKeyTool.app"
           codesign --force --deep --sign - "$APP_PATH"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          file "$APP_PATH/Contents/MacOS/sm2-enveloped-key-tool"
+          file "$APP_PATH"/Contents/MacOS/*
           mkdir -p release-out dmg_stage
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "release-out/SM2EnvelopedKeyTool-macos-universal.app.zip"
           cp -R "$APP_PATH" dmg_stage/
