@@ -646,8 +646,17 @@ mod tests {
                     };
                     assert_eq!(enc_len, expected_len);
 
-                    // Check PEM/Base64/Hex decoding all match exact DER.
+                    // Check PEM/Base64/Hex/multiline-Hex decoding all match exact DER.
+                    let multiline_hex = res
+                        .der_hex
+                        .as_bytes()
+                        .chunks(64)
+                        .map(|chunk| std::str::from_utf8(chunk).unwrap())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    assert!(multiline_hex.lines().all(|line| line.len() <= 64));
                     assert_eq!(decode_der_input(&res.der_hex).unwrap(), res.der_bytes);
+                    assert_eq!(decode_der_input(&multiline_hex).unwrap(), res.der_bytes);
                     assert_eq!(decode_der_input(&res.der_base64).unwrap(), res.der_bytes);
                     assert_eq!(decode_der_input(&res.der_pem).unwrap(), res.der_bytes);
 

@@ -1,6 +1,6 @@
 [package]
 name = "sm2-enveloped-key-tool"
-version = "0.1.0"
+version = "0.1.1"
 description = "GM/T 0009-2012 SM2EnvelopedKey 模拟生成与校验工具"
 authors = ["Yifei0727"]
 edition = "2021"

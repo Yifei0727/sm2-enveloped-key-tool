@@ -124,6 +124,16 @@ function stripHex(value: string): string {
   return trimmed.replace(/[\s:\-]/g, '');
 }
 
+function formatHexLines(hex: string, maxCharsPerLine = 64): string {
+  const cleaned = stripHex(hex);
+  if (!cleaned) return '';
+  const lines: string[] = [];
+  for (let i = 0; i < cleaned.length; i += maxCharsPerLine) {
+    lines.push(cleaned.slice(i, i + maxCharsPerLine));
+  }
+  return lines.join('\n');
+}
+
 function updateHexCounter(input: HTMLInputElement, counterEl: HTMLElement): void {
   const len = stripHex(input.value).length;
   const isHex = /^[0-9a-fA-F]*$/.test(stripHex(input.value));
@@ -477,7 +487,7 @@ function init(): void {
       void copyText(text, btn.getAttribute('aria-label')?.replace('复制', '').trim() || '内容');
     } else if (stateKey && lastGenerated) {
       const map: Record<string, [string, string]> = {
-        derHex: [lastGenerated.der_hex, 'DER Hex'],
+        derHex: [formatHexLines(lastGenerated.der_hex, 64), 'DER Hex'],
         derBase64: [lastGenerated.der_base64, 'Base64'],
         derPem: [lastGenerated.der_pem, 'PEM'],
       };
@@ -556,7 +566,7 @@ function init(): void {
       $('res-sym-key').textContent = res.symmetric_key_hex;
       $('res-enc-priv').textContent = res.encrypted_private_key_hex;
 
-      $('res-der-hex').textContent = res.der_hex;
+      $('res-der-hex').textContent = formatHexLines(res.der_hex, 64);
       $('res-der-base64').textContent = res.der_base64;
       $('res-der-pem').textContent = res.der_pem;
 
@@ -610,7 +620,7 @@ function init(): void {
   $('btn-send-to-verify').addEventListener('click', () => {
     if (!lastGenerated) return;
     const verInput = $<HTMLTextAreaElement>('verify-der-input');
-    verInput.value = lastGenerated.der_hex;
+    verInput.value = formatHexLines(lastGenerated.der_hex, 64);
     $('verify-file-badge').textContent = `来自生成结果 (${lastGenerated.der_size} 字节)`;
     if (lastTestKeypair) {
       verifyPriv.value = lastTestKeypair.private_key_hex;
